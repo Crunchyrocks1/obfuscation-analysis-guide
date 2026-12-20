@@ -1,9 +1,9 @@
-> **Level 6 of 6 — Expert**
+> **Level 6 of 7 — Expert**
 > You should have completed Level 5 first. You need the recovered source file from pyinstxtractor + Pylingual.
 
 # Level 6 — Full Reversal: Obfuscated to Clean Code
 
-**Navigation:** &nbsp; [Home](README.md) &nbsp;|&nbsp; [← Level 5](level-5.md) &nbsp;|&nbsp; Level 6 &nbsp;|&nbsp; [Tools Reference](tools.md)
+**Navigation:** &nbsp; [Home](README.md) &nbsp;|&nbsp; [← Level 5](level-5.md) &nbsp;|&nbsp; Level 6 &nbsp;|&nbsp; [Level 7 →](level-7.md) &nbsp;|&nbsp; [Tools Reference](tools.md)
 
 ---
 
@@ -1042,7 +1042,7 @@ if __name__ == '__main__':
 
 ---
 
-**Navigation:** &nbsp; [Home](README.md) &nbsp;|&nbsp; [← Level 5](level-5.md) &nbsp;|&nbsp; Level 6 &nbsp;|&nbsp; [Tools Reference](tools.md)
+**Navigation:** &nbsp; [Home](README.md) &nbsp;|&nbsp; [← Level 5](level-5.md) &nbsp;|&nbsp; Level 6 &nbsp;|&nbsp; [Level 7 →](level-7.md) &nbsp;|&nbsp; [Tools Reference](tools.md)
 
 ---
 
