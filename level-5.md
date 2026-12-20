@@ -35,7 +35,7 @@ There are several tools that do this. Each one leaves different fingerprints. Kn
 Run this command. It scans the binary and prints all readable text. Takes about 10 seconds.
 
 ```bash
-floss --only static GameSim.exe
+floss GameSim.exe --only static
 ```
 
 Then look at the output. Here is what each tool leaves behind:

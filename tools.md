@@ -19,7 +19,7 @@ pip install pyinstxtractor-ng decompyle3 uncompyle6 flare-floss vulture pyflakes
 
 ```bash
 # Scan for strings + PyInstaller fingerprints (look for _MEIPASS, PYZ.pyz)
-floss --only static target.exe
+floss target.exe --only static
 
 # GUI alternative — drag and drop, identifies packer instantly
 # Download: https://github.com/horsicq/Detect-It-Easy/releases
@@ -139,7 +139,7 @@ with zipfile.ZipFile('library.zip') as z:
 
 ```bash
 # 1. Confirm it is PyInstaller
-floss --only static target.exe | findstr "MEIPASS"
+floss target.exe --only static | findstr "MEIPASS"
 
 # 2. Extract
 pyinstxtractor-ng target.exe
