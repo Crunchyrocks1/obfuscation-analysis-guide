@@ -419,9 +419,231 @@ Quick method: search `reversed.txt` for `STORE_NAME` and collect only the names 
 
 ---
 
-## Step 6 — Pass 3: Reading Function and Lambda Blocks
+## Step 6 — Pass 3: Reading Function Logic
 
-Pick a function block and read it instruction by instruction. The key skill is tracking what is on the stack at each line. Each LOAD pushes one item. Each CALL N pops N items plus the function and pushes one result.
+### The technique: stack tracking
+
+Python's bytecode is a stack machine. Think of the stack as a scratchpad tray — instructions put values on it and take values off it.
+
+| What the instruction does | Stack effect |
+|--------------------------|-------------|
+| `LOAD_*` anything | Push 1 item onto the tray |
+| `BINARY_OP` | Pop 2, push 1 (the result) |
+| `COMPARE_OP` | Pop 2, push 1 (True or False) |
+| `CALL N` | Pop N arguments + the function, push 1 (the return value) |
+| `STORE_*` anything | Pop 1 item off the tray and save it |
+| `POP_TOP` | Pop 1 and throw it away |
+| `RETURN_VALUE` | Pop 1 and return it |
+
+**To read any function block:**
+1. Work line by line, noting what each LOAD puts on the stack
+2. When you hit a CALL, the last N things on the stack are its arguments
+3. When you hit a STORE, the top of the stack becomes a named variable
+4. When you hit a jump, you have found an `if` or loop — trace both branches
+
+### Recognising common patterns
+
+**Function call with arguments:**
+```
+LOAD_GLOBAL  (function_name)   ← load the function
+LOAD_FAST    (arg1)            ← load argument 1
+LOAD_CONST   (arg2)            ← load argument 2
+CALL         2                 ← call with 2 arguments → result pushed
+STORE_FAST   (result)          ← save the result
+```
+Reads as: `result = function_name(arg1, arg2)`
+
+---
+
+**Attribute read and write:**
+```
+LOAD_FAST    (obj)             ← load the object
+LOAD_ATTR    (_1)              ← push obj._1   (read)
+
+LOAD_CONST   (value)           ← load the value
+LOAD_FAST    (obj)             ← load the object
+STORE_ATTR   (_1)              ← obj._1 = value  (write)
+```
+
+---
+
+**If block (single branch):**
+```
+... (condition setup) ...
+COMPARE_OP               2 (==)
+POP_JUMP_FORWARD_IF_FALSE   N      ← if condition is False, jump to N
+... (if-body instructions) ...
+N: (next instruction after the if)
+```
+Reads as: `if condition: ... (body) ...`
+
+---
+
+**If/else block:**
+```
+COMPARE_OP               ...
+POP_JUMP_FORWARD_IF_FALSE   ELSE   ← False → go to else
+... (if-body) ...
+JUMP_FORWARD                END    ← skip the else
+ELSE: ... (else-body) ...
+END: ...
+```
+
+---
+
+**Chained attribute modify (read → compute → write back):**
+```
+LOAD_FAST   (obj)
+LOAD_ATTR   (_1)               ← read obj._1
+LOAD_CONST  (5)
+BINARY_OP   10 (-)             ← obj._1 - 5
+LOAD_FAST   (obj)
+STORE_ATTR  (_1)               ← obj._1 = result
+```
+Reads as: `obj._1 = obj._1 - 5`
+
+---
+
+### Full worked example — simulate_tick (Block 44, reversed.txt lines 1379–1606)
+
+This is the most important function in game_sim. It runs once per frame and updates all player and engine state. Argument `lIl` = Player, `lIlI` = Engine (confirmed from the call site in State 2 where `_lIl = Player()` and `_IlI = Engine()`).
+
+**Lines 1382–1389 — increment frame counter**
+```
+LOAD_GLOBAL  (_add)
+LOAD_FAST    1 (lIlI)
+LOAD_ATTR    (_4)              ← engine.frame
+LOAD_CONST   (1)
+CALL         2                 ← _add(engine.frame, 1)
+LOAD_FAST    1 (lIlI)
+STORE_ATTR   (_4)              ← engine.frame = result
+```
+Reads as: `engine.frame += 1`
+
+---
+
+**Lines 1391–1451 — movement simulation (always runs)**
+```
+LOAD_GLOBAL  (_OPT)
+LOAD_FAST    0 (lIl)
+LOAD_ATTR    (_4)              ← player.x
+LOAD_FAST    0 (lIl)
+LOAD_ATTR    (_5)              ← player.y
+CALL         2                 ← _OPT(player.x, player.y) — always True
+POP_JUMP_FORWARD_IF_FALSE 390  ← dead code exit — never taken
+```
+The `_OPT` guard always returns True (sum of squares ≥ 0), so the movement block always runs:
+```
+player.x += r.uniform(-2.5, 2.5)    ← lines 1400–1411
+player.y += r.uniform(-2.5, 2.5)    ← lines 1413–1424
+player.z += r.uniform(-0.5, 0.5)    ← lines 1426–1437
+player.yaw = (player.yaw + r.uniform(-15, 15)) % 360   ← lines 1439–1451
+```
+
+---
+
+**Lines 1453–1470 — randomise engine FPS**
+```
+LOAD_GLOBAL  (_clmp)
+LOAD_GLOBAL  (_add)
+LOAD_FAST    1 (lIlI)
+LOAD_ATTR    (_0)              ← engine.fps
+LOAD_GLOBAL  (_r)
+LOAD_ATTR    (randint)
+LOAD_CONST   (-3)
+LOAD_CONST   (3)
+CALL         2                 ← r.randint(-3, 3)
+CALL         2                 ← _add(engine.fps, randint)
+LOAD_CONST   (20)
+LOAD_CONST   (144)
+CALL         3                 ← _clmp(result, 20, 144)
+LOAD_FAST    1 (lIlI)
+STORE_ATTR   (_0)              ← engine.fps = result
+```
+Reads as: `engine.fps = clamp(engine.fps + r.randint(-3, 3), 20, 144)`
+
+---
+
+**Lines 1472–1496 — 8% chance: take damage**
+```
+LOAD_GLOBAL  (_r)  LOAD_ATTR (random)  CALL 0  ← r.random()
+LOAD_CONST   (0.08)
+COMPARE_OP   0 (<)                             ← r.random() < 0.08
+POP_JUMP_FORWARD_IF_FALSE  674                 ← skip if no damage this tick
+  player.hp = max(0, _sub(player.hp, r.randint(5, 35)))
+```
+Reads as: `if r.random() < 0.08: player.hp = max(0, player.hp - r.randint(5, 35))`
+
+---
+
+**Lines 1498–1542 — 4% chance: heal hp and armor**
+```
+r.random() < 0.04 → POP_JUMP_FORWARD_IF_FALSE 980
+  player.hp    = clamp(player.hp    + r.randint(10, 25), 0, MAX_HP)
+  player.armor = clamp(player.armor + r.randint(5,  15), 0, MAX_HP)
+```
+
+---
+
+**Lines 1544–1574 — 15% chance: use ammo (reload if empty)**
+```
+r.random() < 0.15  AND  player.ammo > 0  → player.ammo -= 1
+if player.ammo == 0: player.ammo = START_AMMO   (30)
+```
+
+---
+
+**Lines 1576–1600 — 3% chance: score a kill**
+```
+r.random() < 0.03 → player.kills += 1
+                    player.score += 100
+```
+
+---
+
+**Line 1602–1606 — return value**
+```
+LOAD_FAST   (lIl)
+LOAD_ATTR   (_1)       ← player.hp
+LOAD_CONST  (0)
+COMPARE_OP  2 (==)     ← player.hp == 0
+RETURN_VALUE
+```
+Reads as: `return player.hp == 0` — the function returns True when the player dies.
+
+---
+
+**Complete clean version:**
+```python
+def simulate_tick(player, engine):
+    engine.frame += 1
+
+    # always runs (opaque predicate guard)
+    player.x   += random.uniform(-2.5, 2.5)
+    player.y   += random.uniform(-2.5, 2.5)
+    player.z   += random.uniform(-0.5, 0.5)
+    player.yaw  = (player.yaw + random.uniform(-15, 15)) % 360
+
+    engine.fps = clamp(engine.fps + random.randint(-3, 3), 20, 144)
+
+    if random.random() < 0.08:                             # 8% — take damage
+        player.hp = max(0, player.hp - random.randint(5, 35))
+
+    if random.random() < 0.04:                             # 4% — heal
+        player.hp    = clamp(player.hp    + random.randint(10, 25), 0, MAX_HP)
+        player.armor = clamp(player.armor + random.randint(5,  15), 0, MAX_HP)
+
+    if random.random() < 0.15 and player.ammo > 0:        # 15% — fire
+        player.ammo -= 1
+    if player.ammo == 0:
+        player.ammo = START_AMMO
+
+    if random.random() < 0.03:                            # 3% — kill
+        player.kills += 1
+        player.score += 100
+
+    return player.hp == 0                                 # True = player died this tick
+```
 
 ### Example 1 — _sp lambda (lines 392–395)
 
