@@ -139,7 +139,7 @@ with zipfile.ZipFile('library.zip') as z:
 
 ```bash
 # 1. Confirm it is PyInstaller
-floss target.exe --only static | findstr "MEIPASS"
+floss target.exe --only static | findstr /i "MEIPASS PYINSTALLER PYZ sgame pyiboot"
 
 # 2. Extract
 pyinstxtractor-ng target.exe

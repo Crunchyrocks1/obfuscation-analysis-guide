@@ -47,7 +47,13 @@ Then look at the output. Here is what each tool leaves behind:
 | `frozen_application_bits` | **cx_Freeze** | unzip the zip inside |
 | None of the above — looks like C/C++ binary | **Nuitka** | Needs Ghidra (much harder) |
 
-Running `floss --only static` on `GameSim.exe` gives output including:
+The raw FLOSS output is hundreds of lines. Pipe it through a filter to only see what matters:
+
+```
+floss GameSim.exe --only static | findstr /i "MEIPASS PYINSTALLER PYZ pyiboot sgame"
+```
+
+That cuts the noise down to just the fingerprint lines:
 
 ```
 PYINSTALLER_SUPPRESS_SPLASH_SCREEN
@@ -57,11 +63,22 @@ _pyinstaller_pyz
 PYZ archive entry not found in the TOC!
 spyiboot01_bootstrap
 sgame_sim
-bpython311.dll
 zPYZ.pyz
 ```
 
-`_MEIPASS`, `PYZ.pyz`, `PYINSTALLER_` — that is a PyInstaller EXE. Confirmed in one command.
+`_MEIPASS`, `PYINSTALLER_`, `zPYZ.pyz` — PyInstaller confirmed.
+
+You will also see lines like `bpython311.dll`, `sgame_sim`, `zPYZ.pyz` with a single-letter prefix. Those are PyInstaller's internal archive type codes:
+
+```
+s  → script        sgame_sim = your script (the .pyc you want)
+b  → binary file   bpython311.dll = embedded DLL
+z  → compressed    zPYZ.pyz = the compressed Python archive
+o  → option/flag
+7  → zlib + UPX packed
+```
+
+`sgame_sim` is the most useful line — the `s` prefix tells you it is a script, and `game_sim` is the name. That is your target `.pyc` after extraction.
 
 > **Alternative — GUI tool:** Download **Detect It Easy** from GitHub (horsicq/Detect-It-Easy). Drag the EXE onto it. It reads the file and shows the packer name. No command line needed.
 
