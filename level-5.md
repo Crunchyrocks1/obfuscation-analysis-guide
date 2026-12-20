@@ -50,8 +50,10 @@ Then look at the output. Here is what each tool leaves behind:
 The raw FLOSS output is hundreds of lines. Pipe it through a filter to only see what matters:
 
 ```
-floss GameSim.exe --only static | findstr /i "MEIPASS PYINSTALLER PYZ pyiboot sgame"
+floss GameSim.exe --only static 2>nul | findstr /i "MEIPASS PYINSTALLER PYZ pyiboot sgame"
 ```
+
+The `2>nul` hides FLOSS's own INFO log lines so only the matches print.
 
 That cuts the noise down to just the fingerprint lines:
 
