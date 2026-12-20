@@ -21,7 +21,12 @@
   - [The Core Method](#the-core-method)
   - [Page 1 — Rename and Decode](#page-1--rename-and-decode)
   - [Page 2 — Decoding Hidden Strings](#page-2--decoding-hidden-strings)
-- [Section 3 — Advanced Topics (Planned)](#section-3--advanced-topics-planned)
+- [Section 3 — Structural Obfuscation](#section-3--structural-obfuscation)
+  - [3.1 String Pooling](#31-string-pooling)
+  - [3.2 Control Flow Flattening](#32-control-flow-flattening)
+  - [3.3 Opaque Predicates](#33-opaque-predicates)
+  - [3.4 Reading a Fully Obfuscated File](#34-reading-a-fully-obfuscated-file)
+- [Section 4 — Advanced Topics (Planned)](#section-4--advanced-topics-planned)
 - [References](#references)
 
 ---
@@ -1242,32 +1247,597 @@ prob_d = '\x53\x65\x63\x75\x72\x69\x74\x79'
 
 ---
 
-## Section 3 — Advanced Topics (Planned)
+## Section 3 — Structural Obfuscation
 
-This section is in development. The following topics will be added:
+---
 
-### 3.1 Packed Code
+### What Is Different About This Section
+
+Sections 1 and 2 covered encoding — hiding data inside chr numbers, base64, XOR, and alternate number bases. That kind of obfuscation has a clear tell: there is something to decode. You see a base64 string, you decode it. You see chr numbers, you look them up.
+
+Structural obfuscation is different. Nothing is encoded. The code uses normal Python syntax and runs valid logic. But the structure has been rearranged so badly that a human reader cannot follow what it does.
+
+The three techniques in this section are:
+
+```
+String Pooling       — all strings moved to one list, referenced by number
+Control Flow Flattening — functions rewritten as state machines with while loops
+Opaque Predicates    — real code wrapped inside conditions that are always true
+```
+
+None of these hide data. They hide meaning. The machine reads it fine. You cannot.
+
+The key to dealing with structural obfuscation: you are not looking for something to decode. You are looking for the pattern, stripping the wrapper, and reading what is underneath.
+
+---
+
+### 3.1 String Pooling
+
+**What it is**
+
+String pooling moves every string in the whole file into a single list at the top. Each string in that list is encoded with chr() so it does not appear in plain text. Then a small lookup function is created that takes a number and returns the string at that index. Every place in the code that used a string now calls that lookup function with a number instead.
+
+Before pooling, you might see:
+
+```python
+print("Hello")
+name = "World"
+```
+
+After pooling, those two strings live inside a list at the top of the file, and the code looks like this:
+
+```python
+print(_D(0))
+name = _D(1)
+```
+
+The strings themselves are nowhere near where they are used.
+
+**Why it is used**
+
+If a scanner or analyst searches the file for `"Hello"`, it will not find it. The string never appears as a plain string literal anywhere. Even the chr() encoding in the pool breaks up the letters so text search tools miss them.
+
+**How to recognize it**
+
+Look for three things together at the top of the file:
+
+1. A list where every element is `''.join(chr(_z) for _z in [...])`
+2. A short function (usually 1 or 2 lines) that does `return pool[index]`
+3. Every string usage in the code replaced with calls to that function
+
+```python
+# This is what a string pool looks like in the file
+_IlIlII = [
+    ''.join(chr(_z) for _z in [72, 101, 108, 108, 111]),
+    ''.join(chr(_z) for _z in [87, 111, 114, 108, 100]),
+    ''.join(chr(_z) for _z in [71, 111, 111, 100, 32, 74, 111, 98]),
+]
+
+def _lIIlII(i):
+    return _IlIlII[i]
+```
+
+And then everywhere else in the code:
+
+```python
+print(_lIIlII(0))    # was: print("Hello")
+name = _lIIlII(1)    # was: name = "World"
+result = _lIIlII(2)  # was: result = "Good Job"
+```
+
+**How to beat it — Step by Step**
+
+---
+
+**Step 1 — Find the pool list.**
+
+Look for a large list near the top of the file where every element follows the same pattern: `''.join(chr(_z) for _z in [...])`.
+
+```python
+_IlIlII = [
+    ''.join(chr(_z) for _z in [72, 101, 108, 108, 111]),    # index 0
+    ''.join(chr(_z) for _z in [87, 111, 114, 108, 100]),    # index 1
+    ''.join(chr(_z) for _z in [71, 111, 100, 32, 74, 111, 98]),  # index 2
+]
+```
+
+---
+
+**Step 2 — Decode each element and note its index.**
+
+Evaluate each one in Python:
+
+```python
+print(''.join(chr(_z) for _z in [72, 101, 108, 108, 111]))   # → Hello
+print(''.join(chr(_z) for _z in [87, 111, 114, 108, 100]))   # → World
+print(''.join(chr(_z) for _z in [71, 111, 100, 32, 74, 111, 98]))  # → God Job
+```
+
+Write out the mapping:
+
+```
+index 0 → "Hello"
+index 1 → "World"
+index 2 → "Good Job"
+```
+
+---
+
+**Step 3 — Find the lookup function and note its name.**
+
+```python
+def _lIIlII(i):
+    return _IlIlII[i]
+```
+
+The function name here is `_lIIlII`. That is the name being called everywhere else.
+
+---
+
+**Step 4 — Search the code for every call to that function.**
+
+Every time you see `_lIIlII(N)`, replace it with the string at index N from your mapping.
+
+```
+_lIIlII(0)  →  "Hello"
+_lIIlII(1)  →  "World"
+_lIIlII(2)  →  "Good Job"
+```
+
+---
+
+**Step 5 — Rewrite the code with real strings.**
+
+```python
+# Before
+print(_lIIlII(0))
+name = _lIIlII(1)
+result = _lIIlII(2)
+
+# After
+print("Hello")
+name = "World"
+result = "Good Job"
+```
+
+Delete the pool list and the lookup function. The code is now readable.
+
+---
+
+**Reference Notes**
+
+```
+''.join(chr(_z) for _z in [...])  → chr-encode of one string
+pool[i]                           → lookup by index
+Every _D(N) call → replace with pool[N] decoded
+Pool is usually at the top, right after imports
+Lookup function: usually 1 line body — return pool[i]
+Step order: decode pool first, then replace calls, then delete pool + function
+```
+
+---
+
+### 3.2 Control Flow Flattening
+
+**What it is**
+
+Control flow flattening takes a normal function and rewrites it as a state machine inside a `while True:` loop. Each statement in the original function becomes a numbered block. A state variable (an integer starting at 0) tracks which block runs next. Each block runs and then sets the state variable to the next block number. When a return value is set, the state goes to -1 and the loop breaks.
+
+Before flattening, a simple function looks like this:
+
+```python
+def greet(name):
+    message = "Hello " + name
+    result = message.upper()
+    return result
+```
+
+After flattening, the same function looks like this:
+
+```python
+def greet(name):
+    _sv = 0
+    _rv = None
+    while True:
+        if _sv == 0:
+            message = _D(0) + name
+            _sv = 1
+        elif _sv == 1:
+            result = message.upper()
+            _sv = 2
+        elif _sv == 2:
+            _rv = result
+            _sv = -1
+        if _sv < 0:
+            break
+    return _rv
+```
+
+Both functions do the exact same thing. The flattened version is 14 lines instead of 3, and the reader has to track a state variable through numbered cases to understand what happens.
+
+**Why it is used**
+
+The natural reading order — top to bottom — no longer matches the execution order. A reader following the code now has to mentally simulate the loop and the state variable just to understand a simple sequence. Tools that analyze code flow get confused because all the flow now goes through one loop dispatcher.
+
+**How to recognize it**
+
+Look for all five of these inside a function:
+
+```
+1. while True:  as the first statement in the function body
+2. A variable set to 0 before the loop (the state variable)
+3. A variable set to None before the loop (the return value holder)
+4. An if/elif chain where every condition is: state_var == some_number
+5. if state_var < 0: break  at the bottom of the loop body
+```
+
+If you see all five, it is control flow flattening.
+
+**How to beat it — Step by Step**
+
+---
+
+**Step 1 — Identify the state variable and return variable.**
+
+Look at the two lines before `while True:`:
+
+```python
+def greet(name):
+    _sv = 0      ← state variable, starts at 0
+    _rv = None   ← return value holder
+    while True:
+```
+
+The state variable starts at 0. The return variable starts at None.
+
+---
+
+**Step 2 — List every case in order.**
+
+Inside the while loop, find every `if _sv == N:` or `elif _sv == N:` and list them from lowest to highest:
+
+```
+Case 0: message = _D(0) + name   then _sv = 1
+Case 1: result = message.upper() then _sv = 2
+Case 2: _rv = result              then _sv = -1
+```
+
+---
+
+**Step 3 — Strip out the state machinery from each case.**
+
+For each case, keep only the real statements. Remove the lines that assign to the state variable.
+
+```
+Case 0: message = _D(0) + name     ← keep this
+        _sv = 1                    ← remove this (state machinery)
+
+Case 1: result = message.upper()   ← keep this
+        _sv = 2                    ← remove this
+
+Case 2: _rv = result               ← this is the return value — keep this as return
+        _sv = -1                   ← remove this
+```
+
+---
+
+**Step 4 — Write the cases out in order, top to bottom.**
+
+```python
+def greet(name):
+    message = _D(0) + name
+    result = message.upper()
+    return result
+```
+
+The function is now readable again. The while loop, the state variable, and the return holder are all gone.
+
+---
+
+**Step 5 — Verify by comparing the logic.**
+
+Read through your clean version. Does it do the same thing as the original cases in order?
+
+```
+Case 0 did: message = _D(0) + name         ✓
+Case 1 did: result = message.upper()       ✓
+Case 2 returned: result                    ✓
+Clean version does the same thing          ✓
+```
+
+---
+
+**Reference Notes**
+
+```
+_sv = 0           → state variable, tracks which block runs next
+_rv = None        → holds the return value until the loop ends
+while True:       → the loop runs forever until state goes negative
+_sv = N+1         → "go to the next block"
+_sv = -1          → "we are done, exit the loop"
+if _sv < 0: break → the exit condition
+return _rv        → after the loop, return whatever was stored
+Cases are numbered from 0 — read them in order to get the original logic
+```
+
+---
+
+### 3.3 Opaque Predicates
+
+**What it is**
+
+An opaque predicate is an `if` condition that always evaluates to the same value — usually True — but looks like it might not. Real code is wrapped inside the `if` block. The `else` branch either does nothing or is just `pass`. The condition is designed to look plausible while actually being a mathematical certainty.
+
+Common examples from real obfuscators:
+
+```python
+if 2**8 == 256:        # always True  (2 to the power of 8 is always 256)
+if (0xFF & 0xFF) == 255:  # always True  (AND of a number with itself is itself)
+if (1 ^ 0) != 0:       # always True  (1 XOR 0 is 1, which is not 0)
+if 3 * 7 > 20:         # always True  (21 is always greater than 20)
+```
+
+Before opaque predicates, code looks like this:
+
+```python
+x = 10
+print(x)
+```
+
+After wrapping with opaque predicates, the same code looks like this:
+
+```python
+if 2**8 == 256:
+    x = 10
+else:
+    pass
+if (0xFF & 0xFF) == 255:
+    print(x)
+else:
+    pass
+```
+
+**Why it is used**
+
+A reader wastes time asking: does this condition ever become False? What happens in the else branch? The answer is: the condition is always True and the else never runs. But you have to realize that first. Combined with name-mangled variables, the conditions look like they might actually depend on runtime values.
+
+**How to recognize it**
+
+Look for `if` conditions made entirely of integer math with no variables. All of the following are red flags:
+
+```
+Conditions using only numbers, ** * ^ & | with no variable names
+else: pass   underneath almost every if
+Lots of if blocks that each contain only one or two statements
+Conditions that look like bit manipulation or power math
+```
+
+**How to beat it — Step by Step**
+
+---
+
+**Step 1 — Find an if block that looks suspicious.**
+
+```python
+if (0xFF & 0xFF) == 255:
+    result = x + y
+else:
+    pass
+```
+
+---
+
+**Step 2 — Evaluate the condition in a Python REPL.**
+
+```python
+print((0xFF & 0xFF) == 255)   # → True
+```
+
+It is always True.
+
+---
+
+**Step 3 — Strip the wrapper. Keep only the body.**
+
+The else branch is `pass`, which does nothing. The if body always runs. So:
+
+```python
+# Before
+if (0xFF & 0xFF) == 255:
+    result = x + y
+else:
+    pass
+
+# After
+result = x + y
+```
+
+---
+
+**Step 4 — Repeat for every opaque predicate in the file.**
+
+Go through the file systematically. For each `if` with a numeric-only condition:
+
+```
+Evaluate the condition in Python.
+If it is always True → keep the if body, delete the if wrapper and else.
+If it is always False → delete the whole block.
+```
+
+---
+
+**Step 5 — Verify the stripped code still makes sense.**
+
+After removing all wrappers, check that the remaining statements still flow in the right order and nothing was lost.
+
+---
+
+**Reference Notes**
+
+```
+Opaque predicate = condition that is always True (or always False)
+"Always True" predicates → real code is inside the if body
+"Always False" predicates → code inside is dead, can be deleted
+else: pass → never runs for always-True predicates — safe to delete
+Check: paste the condition alone into Python REPL, print it
+2**8 == 256         → always True
+(0xFF & 0xFF) == 255 → always True
+(1 ^ 0) != 0        → always True
+3 * 7 > 20          → always True (21 > 20)
+Only numeric predicates — no variables means no runtime variation
+```
+
+---
+
+### 3.4 Reading a Fully Obfuscated File
+
+**What it looks like**
+
+A real obfuscator does not apply one technique. It stacks all of them. The script at the start of this section runs 9 passes in sequence:
+
+```
+Pass 1 — strip docstrings
+Pass 2 — rename all user names to I/l/1 junk
+Pass 3 — inject fake dead functions
+Pass 4 — build string pool with chr() encoding
+Pass 5 — flatten control flow into while/state machines
+Pass 6 — wrap statements in opaque predicates
+Pass 7 — tangle integers with nested +/-/*/XOR
+Pass 8 — wrap some constants inside (lambda: val)()
+Pass 9 — convert all plain integers to hex/bin/oct
+```
+
+After all 9 passes, the output looks like this:
+
+```python
+# AUTO-GENERATED — DO NOT EDIT
+
+_IlIllIl = [''.join(chr(_z) for _z in [0x48,0x65,0x6c,0x6c,0x6f]),
+             ''.join(chr(_z) for _z in [0x57,0x6f,0x72,0x6c,0x64])]
+
+def _lIlIlII(i): return _IlIllIl[i]
+
+def _IlIlIlI(_lIl, _llI):
+    _IlIl = 0b0
+    _lIlI = None
+    while True:
+        if _IlIl == 0b0:
+            if (0xFF & 0xFF) == 0xFF:
+                _lllI = _lIlIlII(0b0) + _lIl
+                _IlIl = 0b1
+            else:
+                pass
+        elif _IlIl == 0b1:
+            if 0x3 * 0x7 > 0x14:
+                _IlIlI = _lllI.upper()
+                _IlIl = 0b10
+            else:
+                pass
+        elif _IlIl == 0b10:
+            _lIlI = _IlIlI
+            _IlIl = -0b1
+        if _IlIl < 0b0:
+            break
+    return _lIlI
+```
+
+That is 23 lines of code that originally looked like this:
+
+```python
+def greet(name):
+    message = "Hello" + name
+    result = message.upper()
+    return result
+```
+
+**The approach: strip layers in order**
+
+Do not try to read the whole thing at once. Strip one layer at a time, in this order:
+
+---
+
+**Layer 1 — Evaluate the number bases first.**
+
+Before anything else, convert all hex/bin/oct literals to plain decimal. This makes everything else easier to read. Use Python: `print(0b10)` → 2, `print(0xFF)` → 255, and so on.
+
+After this step, the numbers become readable and you can focus on the structure.
+
+---
+
+**Layer 2 — Strip the opaque predicates.**
+
+Find every `if [numeric condition]:` where the else is `pass`. Evaluate the condition. If it is always True, keep the body and delete the wrapper.
+
+After this step, you get rid of a lot of visual noise and the real statements become visible.
+
+---
+
+**Layer 3 — Unflatten the control flow.**
+
+For every function that starts with `while True:` and a state variable, apply the steps from Section 3.2:
+
+- List the cases in order
+- Strip state assignments from each case
+- Write the cases out as a normal function body
+
+After this step, functions are readable again.
+
+---
+
+**Layer 4 — Rebuild the string pool.**
+
+Decode every element in the pool list (the chr-join list at the top). Map each index to its decoded string. Replace every `_D(N)` call in the code with the actual string.
+
+After this step, strings become readable.
+
+---
+
+**Layer 5 — Rename variables.**
+
+You should now have readable code with junk variable names. Apply the rename approach from Section 1.1 — read what each variable holds and give it a meaningful name.
+
+---
+
+**Layer 6 — Remove dead code.**
+
+Scan for unused functions and variables. Delete them.
+
+After these six layers, the original logic should be visible.
+
+---
+
+**What to remember**
+
+```
+Structural obfuscation hides meaning, not data.
+Nothing needs to be "decrypted" — the structure is just rearranged.
+Strip layers in order: numbers → predicates → flow → strings → names → dead code.
+Never run the full file. Always strip and read first.
+One layer at a time. Do not try to read everything at once.
+```
+
+---
+
+## Section 4 — Advanced Topics (Planned)
+
+### 4.1 Packed Code
 
 How obfuscators compress and encode entire scripts into a single blob. Topics: Python bytecode and `.pyc` files, `marshal` for serializing code objects, `zlib` compression layered before Base64, PyArmor and similar commercial protectors.
 
-### 3.2 Control-Flow Flattening
-
-A technique that takes normal code with clear if/else and loop structure and rewrites it so every block routes through a central dispatcher. The logic is the same but the flow is impossible to follow linearly.
-
-### 3.3 Anti-Analysis Techniques
+### 4.2 Anti-Analysis Techniques
 
 Methods that detect when code is being analyzed and change behavior: debugger detection, timing checks, environment fingerprinting, sandbox detection.
 
-### 3.4 Binary Reversing — Windows API in C
+### 4.3 Binary Reversing — Windows API in C
 
 This section covers analysis of compiled C programs that use the Windows API. No C++ or mobile coverage — Windows desktop only. Future editions will cover mobile separately.
 
 Topics planned:
 
 - Windows PE file format basics
-- Common Windows API patterns in malware (CreateProcess, VirtualAlloc, WriteProcessMemory)
+- Common Windows API patterns (CreateProcess, VirtualAlloc, WriteProcessMemory)
 - Reading disassembly and reconstructing intent
-- Identifying obfuscation in compiled binaries vs interpreted scripts
+- Identifying obfuscation in compiled binaries
 - Tools: IDA Free, Ghidra
 
 ---
