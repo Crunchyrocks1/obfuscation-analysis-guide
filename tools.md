@@ -91,18 +91,70 @@ python -c "print('\x48\x65\x6c\x6c\x6f')"
 
 ## Web Tools (no install needed)
 
-```
-CyberChef   https://gchq.github.io/CyberChef/
-            chr decode   → "From Charcode" recipe
-            Base64 decode → "From Base64" recipe
-            XOR decode   → "XOR" recipe
-            Hex decode   → "From Hex" recipe
-            Chain them together with the + button
+**CyberChef** — https://gchq.github.io/CyberChef/
 
-Pylingual   https://pylingual.io
-            Upload a .pyc file → get Python source back
-            Works on Python 3.11+ where decompyle3 fails
+Search for a recipe in the left panel, drag it into the middle, paste your input on the right.
+
+---
+
+### From Charcode — Delimiter setting
+
+The **Delimiter** tells CyberChef how the numbers in your input are separated.
+
+| What your input looks like | Delimiter to pick |
+|----------------------------|-------------------|
+| `71,97,109,101` | Comma |
+| `71 97 109 101` | Space |
+| `71;97;109;101` | Semi-colon |
+| Not sure | Auto |
+
+Python chr arrays use commas — pick **Comma**.
+If you are not sure, pick **Auto** and CyberChef will figure it out.
+
+---
+
+### From Charcode — Base setting
+
+The **Base** tells CyberChef what number system the values are written in.
+
+| What you see in the code | Base | Example |
+|--------------------------|------|---------|
+| Plain numbers, no prefix | 10 (decimal) | `71, 97, 109` |
+| `0x` prefix, or letters a–f mixed in | 16 (hex) | `0x47, 0x61` or `47, 61, 6d` |
+| `0b` prefix | 2 (binary) | `0b1000111` |
+| `0o` prefix | 8 (octal) | `0o107` |
+
+**How to tell which base your numbers are in:**
+
+- If the numbers are plain integers under 128 with no letters → **Base 10**. This is by far the most common case. All the chr arrays in this guide are Base 10.
+- If you see letters like `a b c d e f` mixed in with the numbers, or the source code had `0x` before them → **Base 16**.
+- If the source code had `0b` or `0o` prefixes → Base 2 or 8. Strip the prefix first, then paste.
+
+**Quick check:** paste the number list into the input box. If the output is readable text, the base is correct. If it is garbage, try Base 16.
+
+---
+
+### Other recipes
+
 ```
+Base64 decode → "From Base64" recipe — no settings needed, just paste
+XOR decode    → "XOR" recipe — set Key to your key value (e.g. AA), Key format: Hex
+Hex decode    → "From Hex" recipe — Delimiter: Auto
+```
+
+**Chaining:** click the **+** button under any recipe to add another one below it.
+Recipes run top to bottom — output of one feeds into the next.
+
+Example chain: input is Base64, the decoded result is then XOR'd:
+```
+From Base64 → XOR (key AA, Hex)
+```
+
+---
+
+**Pylingual** — https://pylingual.io
+
+Upload a `.pyc` file → get Python source back. Works on Python 3.11+ where decompyle3 fails. Always choose **Patch Python** tab.
 
 ---
 
