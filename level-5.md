@@ -1,9 +1,9 @@
-> **Level 5 of 5 — Expert**
+> **Level 5 of 6 — Expert**
 > You should have read Levels 1 through 4 first.
 
 # Level 5 — Reversing a Python Executable
 
-**Navigation:** &nbsp; [Home](README.md) &nbsp;|&nbsp; [← Level 4](level-4.md) &nbsp;|&nbsp; Level 5 &nbsp;|&nbsp; [Tools Reference](tools.md)
+**Navigation:** &nbsp; [Home](README.md) &nbsp;|&nbsp; [← Level 4](level-4.md) &nbsp;|&nbsp; Level 5 &nbsp;|&nbsp; [Level 6 →](level-6.md) &nbsp;|&nbsp; [Tools Reference](tools.md)
 
 ---
 
@@ -477,7 +477,7 @@ A separate level will cover loading a binary into Ghidra, navigating the disasse
 
 ---
 
-**Navigation:** &nbsp; [Home](README.md) &nbsp;|&nbsp; [← Level 4](level-4.md) &nbsp;|&nbsp; Level 5 &nbsp;|&nbsp; [Tools Reference](tools.md)
+**Navigation:** &nbsp; [Home](README.md) &nbsp;|&nbsp; [← Level 4](level-4.md) &nbsp;|&nbsp; Level 5 &nbsp;|&nbsp; [Level 6 →](level-6.md) &nbsp;|&nbsp; [Tools Reference](tools.md)
 
 ---
 
