@@ -120,27 +120,39 @@ A folder called `GameSim.exe_extracted` is created. Inside it: `game_sim.pyc` �
 
 ## Step 3 — Get the Python Source Back
 
-A `.pyc` file is compiled Python. The right tool depends on which Python version built it. The extractor told you: **Python 3.11**.
+A `.pyc` file is compiled Python. Always try to get readable source code first. Only fall back to bytecode if that fails.
 
+---
+
+### First choice — Decompile to Python source
+
+**For Python 3.8 or older:**
+```bash
+uncompyle6 script.pyc > recovered.py
 ```
-Python 3.8 or older  →  uncompyle6 script.pyc > recovered.py
-Python 3.9 – 3.10    →  decompyle3 script.pyc > recovered.py
-Python 3.11+         →  decompyle3 does not support this yet
+
+**For Python 3.9 – 3.10:**
+```bash
+decompyle3 script.pyc > recovered.py
 ```
 
-For 3.11, two options:
+**For Python 3.11+ (like this EXE):**
 
-**Option A — Web tool (no install):**
+Go to **https://pylingual.io** — upload `game_sim.pyc`, select **Patch Python**, click decompile. It gives you back Python source code you can save and open in VSCode. No install needed.
 
-Go to **https://pylingual.io** and upload `game_sim.pyc`. It decompiles it online and shows you the Python source. This handles 3.11+ and requires no tools installed.
+> **Pylingual quirk:** It may not recover every variable name. If you see `65 = [...]` near the top instead of `_SP = [...]`, that is a known artifact — Pylingual substituted a bytecode line number for the lost variable name. Fix it with find-and-replace: `65 =` → `_SP =`. The errors below it will clear once that line is valid Python.
 
-**Option B — Bytecode disassembly (always works):**
+---
+
+### Fallback only — Bytecode disassembly
+
+Use this if Patch Python fails completely or gives you nothing usable. It is harder to read than source code but always works on any Python version.
 
 ```bash
 python -c "import dis,marshal; f=open('GameSim.exe_extracted/game_sim.pyc','rb'); f.read(16); dis.dis(marshal.loads(f.read()))"
 ```
 
-This does not give you clean source code. It gives you bytecode instructions. But those instructions contain all the constants — including every chr array, every string, every number — in plain sight. That is enough to find everything that matters.
+This gives you raw bytecode instructions instead of Python. The `LOAD_CONST` lines show every chr array, number, and string the code uses — enough to find what matters even without readable source.
 
 ---
 
