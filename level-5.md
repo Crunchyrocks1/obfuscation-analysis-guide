@@ -355,13 +355,109 @@ Step 7: levels 1-4             → stripped dead code, opaque predicates, state 
 
 ---
 
-## What Comes Next — Nuitka and Ghidra
+## From Strings to Full Understanding
+
+Decoding the string pool gives you the data hidden in the program. It does not tell you when each string is used, what the classes do, or what the program actually accomplishes. This section covers how to get from "I found the strings" to "I know what this program does."
+
+---
+
+### What the strings alone can already tell you
+
+Before reading a single line of logic, the string pool gives you a rough picture of the whole program:
+
+| String | What it implies |
+|--------|----------------|
+| `Player1`, `de_warehouse`, `deathmatch` | Game simulation — player, map, game mode |
+| `http://gameserver.internal/api/v2/auth` | Makes a network request to authenticate |
+| `hunter2_internal_debug` | Has a hardcoded debug credential |
+| `XXXX-1337-BEEF-DEAD-C0DE` | Uses a license key |
+| `HiddenMsg`, `eliminated` | Game state messages — something ends in elimination |
+| `print('  GO!')` | exec payload fires when something triggers |
+
+You already know more than a user of this program is supposed to.
+
+---
+
+### Strip first, then read
+
+The recovered source is still obfuscated — name-mangled, wrapped in state machines, full of opaque predicates. If you try to read it as-is, it will not make sense.
+
+Apply Level 4's stripping order to the recovered file before trying to understand the logic. Work on one function at a time. Leave the main loop for last.
+
+```
+1. Convert number bases to decimal     (0b1 → 1, 0xFF → 255)
+2. Strip opaque predicates             (always-true if wrappers → remove the wrapper)
+3. Unflatten control flow              (while/state machine → plain code in order)
+4. Replace string pool references      (_D(2) → "FLAG{str1ngs_4r3_3asy}")
+5. Rename variables                    (trace what each holds, give it a real name)
+6. Remove dead code                    (unused functions and constants → delete)
+```
+
+---
+
+### Find the entry point first
+
+Scroll to the very bottom of the file. The main execution will be there — either an `if __name__ == "__main__":` block or a plain function call with no indentation.
+
+That is where the program starts. Everything else is setup or helper code called from there.
+
+---
+
+### Map classes and functions before reading them
+
+Before reading any bodies, make a quick list. For each function and class, write down:
+
+```
+- Mangled name
+- Parameters it takes
+- What it returns (if anything)
+- Is it ever called — or is it dead code?
+```
+
+You are building a map, not reading yet. This takes two minutes and saves a lot of re-reading.
+
+In game_sim.py after stripping, the map becomes clear: two classes (a player holder and a game session holder), two dead functions that reference `_DEAD1` / `_DEAD2` and are never called anywhere, the two opaque predicate lambdas (`_OPT` / `_OPF`), and a main state machine at the bottom that is the actual program.
+
+---
+
+### Connect strings to code
+
+After replacing pool references with real strings, search the file for each decoded string. Find where it is used and what happens around it.
+
+```
+Find "hunter2_internal_debug"  → see it passed to an auth function alongside the URL and license key
+Find "eliminated"              → see it printed inside a condition that checks HP reaches zero
+Find "FLAG{str1ngs_4r3_3asy}"  → see it stored in a variable but never used in any logic
+```
+
+That last point matters: a string that is stored but never used in any meaningful logic is either a debug leftover or planted to waste analysis time.
+
+---
+
+### What game_sim.py does — after all layers are stripped
+
+Once all six layers are removed, game_sim.py comes down to a short readable sequence:
+
+```
+1. Decode nine constants: version, build ID, flag, credential, URL, key, player name, map, mode
+2. Decode two XOR byte arrays: HiddenMsg and eliminated
+3. Build a player object (name: Player1, HP: 100) and a game session object (map: de_warehouse, mode: deathmatch)
+4. Send an auth request to gameserver.internal using the hardcoded credential and license key
+5. Run a game loop: check HP, apply damage, print game state messages using the XOR-decoded strings
+6. When HP reaches zero — run exec(print('  GO!'))
+```
+
+The state machine, opaque predicates, dead functions, and name mangling existed only to hide this six-step flow. After stripping, it is a short game loop with a hidden network call and an exec at the end.
+
+---
+
+## Nuitka and Ghidra
 
 If the tool used was Nuitka, the strings scan would show no Python fingerprints at all. The Python was compiled down to C and then to a native binary. No `.pyc` files exist to extract. Everything runs as machine code.
 
 That is where **Ghidra** comes in. Ghidra is a free reverse engineering tool that disassembles native EXEs into assembly and pseudo-C code. It is significantly harder than Python analysis and needs its own level.
 
-The next section is planned and will cover loading a binary into Ghidra, navigating the disassembly, and finding meaningful logic inside compiled code.
+A separate level will cover loading a binary into Ghidra, navigating the disassembly, and finding meaningful logic inside compiled code.
 
 ---
 
@@ -372,8 +468,12 @@ The next section is planned and will cover loading a binary into Ghidra, navigat
 - For Python 3.11+: pylingual.io decompiles online, or use `dis` for bytecode
 - The bytecode always has the chr arrays, XOR buffers, and exec payloads in `LOAD_CONST` lines
 - Decode with one-liners or CyberChef — no need to write scripts
+- Strings alone tell you a lot — version info, URLs, credentials, and game mode before reading any logic
+- Strip all six layers before trying to read the logic — do not read the obfuscated version raw
+- Map classes and functions first, read bodies second — build the map before the detail
+- Connect each decoded string back to the code that uses it to understand what the program actually does
 - Apply Levels 1–4 to what you recover — the same techniques work
-- Nuitka-compiled code looks like a C binary — Ghidra is the next step
+- Nuitka-compiled code looks like a C binary — Ghidra is a separate topic
 
 ---
 
