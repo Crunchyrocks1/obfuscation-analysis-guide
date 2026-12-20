@@ -172,8 +172,10 @@ If the extractor told you the Python version is 3.11 or newer, skip this — use
 Use this only if Patch Python gives you nothing usable. It does not give you Python source — it gives you raw bytecode instructions. Harder to read but always works on any Python version.
 
 ```bash
-python -c "import dis,marshal; f=open('GameSim.exe_extracted/game_sim.pyc','rb'); f.read(16); dis.dis(marshal.loads(f.read()))"
+python -c "import dis,marshal; f=open(r'C:\full\path\to\GameSim.exe_extracted\game_sim.pyc','rb'); f.read(16); dis.dis(marshal.loads(f.read()))"
 ```
+
+Replace `C:\full\path\to\` with the folder where pyinstxtractor created `GameSim.exe_extracted`. Or `cd` to that folder first and use a short path.
 
 The useful part is the `LOAD_CONST` lines — they show every chr array, number, and string in the code. You can decode those directly with one-liners even without readable source.
 

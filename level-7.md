@@ -41,11 +41,23 @@ The core reason bytecode always works: Pylingual is software that can crash, mis
 
 ## Step 1 — Generate and Save the Bytecode
 
-Run this one command from the directory that contains your pyinstxtractor output folder:
+You need the full path to `game_sim.pyc`. Use whichever form works for you:
 
+**Option A — use the full path (works from anywhere):**
 ```bash
+python -c "import dis,marshal; f=open(r'C:\full\path\to\GameSim.exe_extracted\game_sim.pyc','rb'); f.read(16); dis.dis(marshal.loads(f.read()))" > reversed.txt 2>&1
+```
+Replace `C:\full\path\to\` with the actual folder. For example, if pyinstxtractor was run inside `C:\Users\you\Desktop\rvrse\`, the path is `C:\Users\you\Desktop\rvrse\GameSim.exe_extracted\game_sim.pyc`.
+
+**Option B — navigate to the folder first, then run a short path:**
+```bash
+cd C:\full\path\to\folder\containing\GameSim.exe_extracted
 python -c "import dis,marshal; f=open('GameSim.exe_extracted/game_sim.pyc','rb'); f.read(16); dis.dis(marshal.loads(f.read()))" > reversed.txt 2>&1
 ```
+
+> **If you get `FileNotFoundError`:** your terminal is not in the right folder and the path is wrong. Run `dir` (Windows) to see what is in the current folder. If you do not see `GameSim.exe_extracted` listed, navigate to where it is first.
+
+> **If you already ran this in Level 5:** you already have `reversed.txt`. Use that file — no need to run this again.
 
 What each part does:
 
