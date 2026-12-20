@@ -3,7 +3,7 @@
 
 # Level 7 — Reading Bytecode When Decompilers Fail
 
-**Navigation:** &nbsp; [Home](README.md) &nbsp;|&nbsp; [← Level 6](level-6.md) &nbsp;|&nbsp; Level 7 &nbsp;|&nbsp; [Tools Reference](tools.md)
+**Navigation:** &nbsp; [Home](README.md) &nbsp;|&nbsp; [← Level 6](level-6.md) &nbsp;|&nbsp; Level 7 &nbsp;|&nbsp; [Tools Reference](tools.md) &nbsp;|&nbsp; [Bytecode Value Meanings](bytecode-values.md)
 
 ---
 
@@ -152,7 +152,7 @@ You do not need to memorise these. Keep this section open as a reference while r
 | `STORE_ATTR N (attr)` | Set a property on an object — like `object.attr = value` |
 | `CALL N` | Call the function that was just loaded, passing N arguments |
 | `PRECALL N` | Setup before a call — Python 3.11 bookkeeping, ignore it |
-| `MAKE_FUNCTION N` | Turn a code object into a callable function. `0` means no defaults or closures |
+| `MAKE_FUNCTION N` | Turn a code object into a callable function. `0` means no defaults or closures. [→ all values](bytecode-values.md#make_function-n--function-flags-bitmask) |
 | `RETURN_VALUE` | Return this value from the function and exit |
 | `RETURN_GENERATOR` | First line of every genexpr — marks it as a generator, not a regular function |
 | `PUSH_NULL` | Put a placeholder on the stack before loading a function for a call |
@@ -235,7 +235,7 @@ Load the instructions for a generator expression — the chr-loop blueprint. Thi
 ```
              52 MAKE_FUNCTION            0
 ```
-Wrap those instructions into a callable function. `0` means no extra flags (no default arguments, no closures needed).
+Wrap those instructions into a callable function. `0` means no extra flags (no default arguments, no closures needed). → [What other values mean](bytecode-values.md#make_function-n--function-flags-bitmask)
 
 ```
              54 LOAD_CONST               4 ((71, 97, 109, 101, 83, 105, 109, 32, 118, 49, 46, 51, 46, 51, 55))
@@ -832,7 +832,7 @@ State 5 → return (exit)
 
 ---
 
-**Navigation:** &nbsp; [Home](README.md) &nbsp;|&nbsp; [← Level 6](level-6.md) &nbsp;|&nbsp; Level 7 &nbsp;|&nbsp; [Tools Reference](tools.md)
+**Navigation:** &nbsp; [Home](README.md) &nbsp;|&nbsp; [← Level 6](level-6.md) &nbsp;|&nbsp; Level 7 &nbsp;|&nbsp; [Tools Reference](tools.md) &nbsp;|&nbsp; [Bytecode Value Meanings](bytecode-values.md)
 
 ---
 
