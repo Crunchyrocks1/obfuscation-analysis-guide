@@ -189,13 +189,21 @@ You have a `.py` file you can open in VSCode. The obfuscation is still there —
 
 The first things to look for and decode immediately:
 
-**The string pool** — a list at the top where every entry is a chr array. It may be named `_SP` or show as `65 =` if Pylingual lost the name. Decode each entry with a one-liner or CyberChef:
+**The string pool** — a list at the top where every entry is a chr array. It may be named `_SP` or show as `65 =` if Pylingual lost the name. Run each line below — all 9 entries, copy-paste ready:
 
 ```bash
-python -c "print(''.join(chr(x) for x in [71,97,109,101,83,105,109,...]))"
+python -c "print(''.join(chr(x) for x in [71,97,109,101,83,105,109,32,118,49,46,51,46,51,55]))"
+python -c "print(''.join(chr(x) for x in [66,85,73,76,68,45,50,48,50,52,45,65,76,80,72,65,45,88]))"
+python -c "print(''.join(chr(x) for x in [70,76,65,71,123,115,116,114,49,110,103,115,95,52,114,51,95,51,97,115,121,125]))"
+python -c "print(''.join(chr(x) for x in [104,117,110,116,101,114,50,95,105,110,116,101,114,110,97,108,95,100,101,98,117,103]))"
+python -c "print(''.join(chr(x) for x in [104,116,116,112,58,47,47,103,97,109,101,115,101,114,118,101,114,46,105,110,116,101,114,110,97,108,47,97,112,105,47,118,50,47,97,117,116,104]))"
+python -c "print(''.join(chr(x) for x in [88,88,88,88,45,49,51,51,55,45,66,69,69,70,45,68,69,65,68,45,67,48,68,69]))"
+python -c "print(''.join(chr(x) for x in [80,108,97,121,101,114,49]))"
+python -c "print(''.join(chr(x) for x in [100,101,95,119,97,114,101,104,111,117,115,101]))"
+python -c "print(''.join(chr(x) for x in [100,101,97,116,104,109,97,116,99,104]))"
 ```
 
-Or paste the numbers into **CyberChef** → "From Charcode" recipe. No code needed.
+Or paste each number list into **CyberChef** → "From Charcode" recipe. No code needed.
 
 **The XOR key** — look for `_XD(something, 170)`. The `170` is the key (0xAA in decimal). Decode the byte arrays near it:
 
@@ -237,8 +245,15 @@ Here is what an analyst would recover, one per finding:
 Decode all 9 chr arrays from the bytecode constants:
 
 ```bash
-# one-liner per entry — paste each tuple from the bytecode
-python -c "print(''.join(chr(x) for x in [<tuple here>]))"
+python -c "print(''.join(chr(x) for x in [71,97,109,101,83,105,109,32,118,49,46,51,46,51,55]))"
+python -c "print(''.join(chr(x) for x in [66,85,73,76,68,45,50,48,50,52,45,65,76,80,72,65,45,88]))"
+python -c "print(''.join(chr(x) for x in [70,76,65,71,123,115,116,114,49,110,103,115,95,52,114,51,95,51,97,115,121,125]))"
+python -c "print(''.join(chr(x) for x in [104,117,110,116,101,114,50,95,105,110,116,101,114,110,97,108,95,100,101,98,117,103]))"
+python -c "print(''.join(chr(x) for x in [104,116,116,112,58,47,47,103,97,109,101,115,101,114,118,101,114,46,105,110,116,101,114,110,97,108,47,97,112,105,47,118,50,47,97,117,116,104]))"
+python -c "print(''.join(chr(x) for x in [88,88,88,88,45,49,51,51,55,45,66,69,69,70,45,68,69,65,68,45,67,48,68,69]))"
+python -c "print(''.join(chr(x) for x in [80,108,97,121,101,114,49]))"
+python -c "print(''.join(chr(x) for x in [100,101,95,119,97,114,101,104,111,117,115,101]))"
+python -c "print(''.join(chr(x) for x in [100,101,97,116,104,109,97,116,99,104]))"
 ```
 
 | Index | Decoded String |
