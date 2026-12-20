@@ -35,4 +35,4 @@ If you have done Level 4 and want to work with actual compiled EXE files, go to 
 
 ---
 
-[→ Start at Level 1](level-1.md) &nbsp;&nbsp; [References](references.md)
+[→ Start at Level 1](level-1.md) &nbsp;&nbsp; [Tools & One-Liners](tools.md) &nbsp;&nbsp; [References](references.md)
