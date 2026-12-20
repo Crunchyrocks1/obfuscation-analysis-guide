@@ -120,39 +120,64 @@ A folder called `GameSim.exe_extracted` is created. Inside it: `game_sim.pyc` �
 
 ## Step 3 — Get the Python Source Back
 
-A `.pyc` file is compiled Python. Always try to get readable source code first. Only fall back to bytecode if that fails.
+A `.pyc` file is compiled Python. The goal is to get readable Python source code back. Only drop to bytecode if that fails.
+
+```
+Try in this order:
+  1. Pylingual — Patch Python   (easiest, web tool, works on 3.11+)
+  2. decompyle3 / uncompyle6   (command line, Python ≤ 3.10)
+  3. bytecode disassembly       (last resort, always works, hardest to read)
+```
 
 ---
 
-### First choice — Decompile to Python source
+### Option 1 — Pylingual (easiest, start here for 3.11+)
 
-**For Python 3.8 or older:**
+Go to **https://pylingual.io** and upload your `.pyc` file.
+
+Pylingual shows three tabs across the top:
+
+```
+Original Bytecode  |  Patch Python  |  Empty Editor
+```
+
+**Always choose Patch Python.** This gives you back Python source code — readable, editable, can be saved and opened in VSCode. The other two options are for advanced use and are harder to work with.
+
+After it decompiles, copy the output and save it as a `.py` file.
+
+> **Known Pylingual quirk:** Sometimes a variable name near the top will be replaced with a number, like `65 = [...]` instead of `_SP = [...]`. This happens when Pylingual cannot recover the original variable name from the bytecode — it substitutes the bytecode line number instead.
+>
+> Fix it with find-and-replace in VSCode:
+> - Find: `65 =`
+> - Replace: `_SP =`
+>
+> Once that line is valid Python, the errors below it will clear automatically.
+
+---
+
+### Option 2 — Command line decompilers (Python 3.10 or older)
+
 ```bash
+# Python 3.9 – 3.10
+decompyle3 script.pyc > recovered.py
+
+# Python 3.8 or older
 uncompyle6 script.pyc > recovered.py
 ```
 
-**For Python 3.9 – 3.10:**
-```bash
-decompyle3 script.pyc > recovered.py
-```
-
-**For Python 3.11+ (like this EXE):**
-
-Go to **https://pylingual.io** — upload `game_sim.pyc`, select **Patch Python**, click decompile. It gives you back Python source code you can save and open in VSCode. No install needed.
-
-> **Pylingual quirk:** It may not recover every variable name. If you see `65 = [...]` near the top instead of `_SP = [...]`, that is a known artifact — Pylingual substituted a bytecode line number for the lost variable name. Fix it with find-and-replace: `65 =` → `_SP =`. The errors below it will clear once that line is valid Python.
+If the extractor told you the Python version is 3.11 or newer, skip this — use Pylingual instead.
 
 ---
 
-### Fallback only — Bytecode disassembly
+### Option 3 — Bytecode disassembly (last resort)
 
-Use this if Patch Python fails completely or gives you nothing usable. It is harder to read than source code but always works on any Python version.
+Use this only if Patch Python gives you nothing usable. It does not give you Python source — it gives you raw bytecode instructions. Harder to read but always works on any Python version.
 
 ```bash
 python -c "import dis,marshal; f=open('GameSim.exe_extracted/game_sim.pyc','rb'); f.read(16); dis.dis(marshal.loads(f.read()))"
 ```
 
-This gives you raw bytecode instructions instead of Python. The `LOAD_CONST` lines show every chr array, number, and string the code uses — enough to find what matters even without readable source.
+The useful part is the `LOAD_CONST` lines — they show every chr array, number, and string in the code. You can decode those directly with one-liners even without readable source.
 
 ---
 
