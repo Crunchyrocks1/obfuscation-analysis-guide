@@ -49,11 +49,11 @@ python -c "import dis,marshal; f=open(r'C:\full\path\to\GameSim.exe_extracted\ga
 ```
 Replace `C:\full\path\to\` with the actual folder. For example, if pyinstxtractor was run inside `C:\Users\you\Desktop\rvrse\`, the path is `C:\Users\you\Desktop\rvrse\GameSim.exe_extracted\game_sim.pyc`.
 
-**Option B — navigate to the folder first, then run a short path:**
+**Option B — navigate to the folder containing `GameSim.exe_extracted`, then run:**
 ```bash
-cd C:\full\path\to\folder\containing\GameSim.exe_extracted
 python -c "import dis,marshal; f=open('GameSim.exe_extracted/game_sim.pyc','rb'); f.read(16); dis.dis(marshal.loads(f.read()))" > reversed.txt 2>&1
 ```
+No path needed — just make sure your terminal is inside the folder that contains the `GameSim.exe_extracted` folder before running this.
 
 > **If you get `FileNotFoundError`:** your terminal is not in the right folder and the path is wrong. Run `dir` (Windows) to see what is in the current folder. If you do not see `GameSim.exe_extracted` listed, navigate to where it is first.
 
@@ -117,43 +117,51 @@ Blocks 54–59             genexprs inside _lIlII
 
 ---
 
-## Step 3 — The Opcode Cheat Sheet
+## Step 3 — Reading the Output: What Each Line Means
 
-You do not need to memorise these. Keep this section open as a reference while reading the other passes.
+Before looking at specific instructions, here is how to read a single line of dis output:
 
-### Loading values
+```
+  9          26 LOAD_CONST               2 ('')
+  ↑           ↑ ↑                        ↑  ↑
+  source    byte  instruction name    slot  actual value
+  line     offset
+```
 
-| Opcode | What it does |
-|--------|-------------|
-| `LOAD_CONST N (value)` | Push a constant onto the stack. The value is shown in `()` |
-| `LOAD_GLOBAL N (name)` | Push a module-level name. `NULL +` prefix means it also pushes a null for a function call |
-| `LOAD_FAST N (name)` | Push a local variable (function argument or local) |
-| `LOAD_NAME N (name)` | Push a name from the current scope (used in module-level and class bodies) |
-| `LOAD_ATTR N (attr)` | Pop an object, push `object.attr` |
-| `LOAD_METHOD N (method)` | Push a method and its self for a method call |
-| `LOAD_DEREF N (name)` | Push a closure variable (from the enclosing scope) |
-| `LOAD_CLOSURE N (name)` | Push a cell for building a closure |
+- **Source line** (left column, e.g. `9`) — the original Python source file line this came from. Only shown on the first instruction for that line.
+- **Byte offset** (e.g. `26`) — the position in the bytecode stream. Each instruction is 2 bytes wide. You can ignore these except when following jumps.
+- **Instruction name** — the verb: what Python is doing here. LOAD means "get this value ready to use". STORE means "save this value to a name". CALL means "run a function".
+- **Slot number** (e.g. `2`) — an internal index number. It just points into an internal lookup table. **The number itself is not the value**. The value is always in the `()` after it. If it was `5` instead of `2` but still showed `('')`, it would do exactly the same thing — the number only matters if you are tracing which slot is shared between two instructions.
+- **Value in parentheses** — the actual thing being loaded or stored. This is what you care about.
 
-### Storing values
+### Instruction quick reference
 
-| Opcode | What it does |
-|--------|-------------|
-| `STORE_NAME N (name)` | Pop and assign to a module-level or class-body name |
-| `STORE_FAST N (name)` | Pop and assign to a local variable |
-| `STORE_ATTR N (attr)` | Pop value and object, do `object.attr = value` |
+You do not need to memorise these. Keep this section open as a reference while reading passes.
 
-### Function calls
+| Instruction | Plain English |
+|-------------|--------------|
+| `LOAD_CONST N (value)` | Get this constant value ready to use. The value is whatever is in `()` |
+| `LOAD_GLOBAL N (name)` | Get a function or variable defined at the top of the file. `NULL +` before the name just means it is being prepared for a call |
+| `LOAD_FAST N (name)` | Get a local variable inside the current function |
+| `LOAD_NAME N (name)` | Get a variable from the current scope (used outside functions, e.g. at the top of the file) |
+| `LOAD_ATTR N (attr)` | Get a property off an object — like `object.attr` |
+| `LOAD_METHOD N (method)` | Get a method off an object so it can be called — like `object.method(...)` |
+| `LOAD_DEREF N (name)` | Get a variable from an outer function (closure variable) |
+| `STORE_NAME N (name)` | Save the current value to a variable at module or class level |
+| `STORE_FAST N (name)` | Save the current value to a local variable inside a function |
+| `STORE_ATTR N (attr)` | Set a property on an object — like `object.attr = value` |
+| `CALL N` | Call the function that was just loaded, passing N arguments |
+| `PRECALL N` | Setup before a call — Python 3.11 bookkeeping, ignore it |
+| `MAKE_FUNCTION N` | Turn a code object into a callable function. `0` means no defaults or closures |
+| `RETURN_VALUE` | Return this value from the function and exit |
+| `RETURN_GENERATOR` | First line of every genexpr — marks it as a generator, not a regular function |
+| `PUSH_NULL` | Put a placeholder on the stack before loading a function for a call |
+| `GET_ITER` | Convert something (like a tuple) into an iterator the loop can step through |
+| `KW_NAMES N (tuple)` | The keyword argument names for the next call |
 
-| Opcode | What it does |
-|--------|-------------|
-| `CALL N` | Call function with N positional arguments. Arguments are on the stack above the function |
-| `MAKE_FUNCTION N` | Create a function from a code object on the stack |
-| `RETURN_VALUE` | Return the top of stack from the current function |
-| `RETURN_GENERATOR` | First instruction in every genexpr — marks it as a generator |
-| `PUSH_NULL` | Push a null sentinel (paired with LOAD_GLOBAL for call setup) |
-| `KW_NAMES N (tuple)` | Names of keyword arguments for the next CALL |
+### Math — BINARY_OP N means which operator
 
-### Math — BINARY_OP codes
+`BINARY_OP N` performs a math or bitwise operation. The `N` tells you which one:
 
 | Code | Operator | Meaning |
 |------|----------|---------|
@@ -168,54 +176,90 @@ You do not need to memorise these. Keep this section open as a reference while r
 | 12 | `^` | Bitwise XOR |
 | 13 | `+=` | In-place add |
 
-### Comparisons — COMPARE_OP codes
+### Comparisons — COMPARE_OP N means which comparison
 
-| Code | Operator |
-|------|---------|
-| 0 | `<` |
-| 2 | `==` |
-| 4 | `>` |
-| 5 | `>=` |
+`COMPARE_OP N` compares two values. The `N` tells you which comparison:
 
-### Flow control
+| N | Comparison |
+|---|-----------|
+| 0 | `<` less than |
+| 2 | `==` equal to |
+| 4 | `>` greater than |
+| 5 | `>=` greater than or equal |
 
-| Opcode | What it does |
-|--------|-------------|
-| `POP_JUMP_FORWARD_IF_FALSE N` | If top of stack is False, jump forward N bytes |
-| `POP_JUMP_FORWARD_IF_TRUE N` | If top of stack is True, jump forward N bytes |
-| `POP_JUMP_BACKWARD_IF_TRUE N` | If top of stack is True, jump backward (loop back) |
-| `JUMP_FORWARD N` | Unconditional forward jump |
-| `JUMP_BACKWARD N` | Unconditional backward jump (loop) |
-| `FOR_ITER N` | Advance an iterator; jump forward N if exhausted |
-| `GET_ITER` | Call `iter()` on the top of stack |
-| `POP_TOP` | Discard the top of stack (return value you don't use) |
+### Flow control — jumps and loops
+
+| Instruction | Plain English |
+|-------------|--------------|
+| `POP_JUMP_FORWARD_IF_FALSE N` | If the last check was False, skip ahead (like `if not x:`) |
+| `POP_JUMP_FORWARD_IF_TRUE N` | If the last check was True, skip ahead |
+| `POP_JUMP_BACKWARD_IF_TRUE N` | If the last check was True, loop back — this is the bottom of a while loop |
+| `JUMP_FORWARD N` | Always skip ahead — the bottom of an if-else branch |
+| `JUMP_BACKWARD N` | Always loop back — unconditional loop |
+| `FOR_ITER N` | Try to get the next value from the iterator. If there are none left, skip to N (end of loop) |
+| `POP_TOP` | Throw away the top value — used when a function returns something you do not use |
 
 ### Containers
 
-| Opcode | What it does |
-|--------|-------------|
-| `BUILD_LIST N` | Build a list from the top N items on the stack |
-| `BUILD_TUPLE N` | Build a tuple from the top N items on the stack |
-| `LIST_EXTEND N` | Extend list at stack position N with the top item |
-| `BINARY_SUBSCR` | Pop index and container, push `container[index]` |
-| `LOAD_BUILD_CLASS` | Push `__build_class__` for a class definition |
+| Instruction | Plain English |
+|-------------|--------------|
+| `BUILD_LIST N` | Create a list `[]` from the last N values |
+| `BUILD_TUPLE N` | Create a tuple `()` from the last N values |
+| `LIST_EXTEND N` | Add every item from one list into another |
+| `BINARY_SUBSCR` | Do `container[index]` — get one item from a list or tuple |
+| `LOAD_BUILD_CLASS` | Prepare to define a class (always appears at the start of a class block) |
 
 ---
 
 ## Step 4 — Pass 1: Scan for LOAD_CONST Tuples (The String Hunt)
 
-Open `reversed.txt`. Search for `GET_ITER`. Every `GET_ITER` that follows a `LOAD_CONST` with a tuple is a chr array. The pattern always looks like this:
+Open `reversed.txt`. Search for `GET_ITER`. Every `GET_ITER` that follows a `LOAD_CONST` with a tuple is a chr array.
+
+Here is the first one, from lines 18–27 of `reversed.txt`, annotated line by line:
 
 ```
-LOAD_CONST   ("")
-LOAD_METHOD  (join)
-LOAD_CONST   (code object <genexpr>)
-MAKE_FUNCTION 0 (No arguments)
-LOAD_CONST   N  (71, 97, 109, ...)    ← THE TUPLE — this is what you want
-GET_ITER
-CALL 0
-CALL 1
+  9          26 LOAD_CONST               2 ('')
 ```
+Source line 9. Load an empty string `''`. This is the separator that `join` will use — empty means no spaces between characters, so they form one word.
+
+```
+             28 LOAD_METHOD              6 (join)
+```
+Get the `join` method from that empty string. `join` takes a list of characters and glues them into one string. The `6` is just its slot number — ignore it.
+
+```
+             50 LOAD_CONST               3 (<code object <genexpr>...)
+```
+Load the instructions for a generator expression — the chr-loop blueprint. This is not a string; it is executable code. The long address in the value (`0x000...`) is a memory address, not useful to you.
+
+```
+             52 MAKE_FUNCTION            0
+```
+Wrap those instructions into a callable function. `0` means no extra flags (no default arguments, no closures needed).
+
+```
+             54 LOAD_CONST               4 ((71, 97, 109, 101, 83, 105, 109, 32, 118, 49, 46, 51, 46, 51, 55))
+```
+**This is what you want.** Load the tuple of numbers. Each number is a chr code point. The `4` is the slot index — ignore it. The value in `()` is the actual data.
+
+```
+             56 GET_ITER
+```
+Convert that tuple into an iterator — something the loop can step through one number at a time.
+
+```
+             58 PRECALL                  0
+             62 CALL                     0
+```
+Call the chr-loop function with the iterator. `PRECALL` is just Python 3.11 setup — ignore it. `CALL 0` means call with 0 extra arguments (the iterator is already set up). This runs `chr(n) for n in (71, 97, ...)` and produces a stream of characters.
+
+```
+             72 PRECALL                  1
+             76 CALL                     1
+```
+Call `''.join(...)` with 1 argument (the stream of characters). `CALL 1` = 1 argument. This produces the final decoded string.
+
+**The whole block in one line of Python:** `''.join(chr(n) for n in (71, 97, 109, 101, 83, 105, 109, 32, 118, 49, 46, 51, 46, 51, 55))` → `GameSim v1.3.37`
 
 The tuple on the `LOAD_CONST` line just before `GET_ITER` is your chr array. Convert it: each number is an ASCII code point. `chr(71)` = `G`, `chr(97)` = `a`, and so on.
 
@@ -225,15 +269,15 @@ These are assembled at the top of the module into the `_SP` list:
 
 | reversed.txt line | Tuple | Decoded string | What it is |
 |-------------------|-------|---------------|-----------|
-| 20 | `(71, 97, 109, 101, 83, 105, 109, 32, 118, 49, 46, 51, 46, 51, 55)` | `GameSim v1.3.37` | Version string |
-| 29 | `(66, 85, 73, 76, 68, 45, 50, 48, 50, 52, 45, 65, 76, 80, 72, 65, 45, 88)` | `BUILD-2024-ALPHA-X` | Build ID |
-| 38 | `(70, 76, 65, 71, 123, 115, 116, 114, 49, 110, 103, 115, 95, 52, 114, 51, 95, 51, 97, 115, 121, 125)` | `FLAG{str1ngs_4r3_3asy}` | Hidden flag |
-| 47 | `(104, 117, 110, 116, 101, 114, 50, 95, 105, 110, 116, 101, 114, 110, 97, 108, 95, 100, 101, 98, 117, 103)` | `hunter2_internal_debug` | Debug credential |
-| 56 | `(104, 116, 116, 112, 58, 47, 47, 103, 97, 109, 101, 115, 101, 114, 118, 101, 114, 46, 105, 110, 116, 101, 114, 110, 97, 108, 47, 97, 112, 105, 47, 118, 50, 47, 97, 117, 116, 104)` | `http://gameserver.internal/api/v2/auth` | Auth URL |
-| 65 | `(88, 88, 88, 88, 45, 49, 51, 51, 55, 45, 66, 69, 69, 70, 45, 68, 69, 65, 68, 45, 67, 48, 68, 69)` | `XXXX-1337-BEEF-DEAD-C0DE` | License key |
-| 74 | `(80, 108, 97, 121, 101, 114, 49)` | `Player1` | Default player name |
-| 83 | `(100, 101, 95, 119, 97, 114, 101, 104, 111, 117, 115, 101)` | `de_warehouse` | Map name |
-| 92 | `(100, 101, 97, 116, 104, 109, 97, 116, 99, 104)` | `deathmatch` | Game mode |
+| 22 | `(71, 97, 109, 101, 83, 105, 109, 32, 118, 49, 46, 51, 46, 51, 55)` | `GameSim v1.3.37` | Version string |
+| 33 | `(66, 85, 73, 76, 68, 45, 50, 48, 50, 52, 45, 65, 76, 80, 72, 65, 45, 88)` | `BUILD-2024-ALPHA-X` | Build ID |
+| 44 | `(70, 76, 65, 71, 123, 115, 116, 114, 49, 110, 103, 115, 95, 52, 114, 51, 95, 51, 97, 115, 121, 125)` | `FLAG{str1ngs_4r3_3asy}` | Hidden flag |
+| 55 | `(104, 117, 110, 116, 101, 114, 50, 95, 105, 110, 116, 101, 114, 110, 97, 108, 95, 100, 101, 98, 117, 103)` | `hunter2_internal_debug` | Debug credential |
+| 66 | `(104, 116, 116, 112, 58, 47, 47, 103, 97, 109, 101, 115, 101, 114, 118, 101, 114, 46, 105, 110, 116, 101, 114, 110, 97, 108, 47, 97, 112, 105, 47, 118, 50, 47, 97, 117, 116, 104)` | `http://gameserver.internal/api/v2/auth` | Auth URL |
+| 77 | `(88, 88, 88, 88, 45, 49, 51, 51, 55, 45, 66, 69, 69, 70, 45, 68, 69, 65, 68, 45, 67, 48, 68, 69)` | `XXXX-1337-BEEF-DEAD-C0DE` | License key |
+| 88 | `(80, 108, 97, 121, 101, 114, 49)` | `Player1` | Default player name |
+| 99 | `(100, 101, 95, 119, 97, 114, 101, 104, 111, 117, 115, 101)` | `de_warehouse` | Map name |
+| 110 | `(100, 101, 97, 116, 104, 109, 97, 116, 99, 104)` | `deathmatch` | Game mode |
 
 ### The XOR byte arrays (Block 1, lines 148–159)
 
