@@ -181,9 +181,42 @@ The useful part is the `LOAD_CONST` lines — they show every chr array, number,
 
 ---
 
-## Step 4 — Read What the Bytecode Shows
+## Step 4 — Read What You Recovered
 
-Here is what the bytecode disassembly reveals from `game_sim.pyc`, shown as the relevant `LOAD_CONST` lines:
+---
+
+### If you used Patch Python (Pylingual)
+
+You have a `.py` file you can open in VSCode. The obfuscation is still there — names are mangled, strings are still chr arrays — but it is readable Python. Apply Levels 1–4 in order.
+
+The first things to look for and decode immediately:
+
+**The string pool** — a list at the top where every entry is a chr array. It may be named `_SP` or show as `65 =` if Pylingual lost the name. Decode each entry with a one-liner or CyberChef:
+
+```bash
+python -c "print(''.join(chr(x) for x in [71,97,109,101,83,105,109,...]))"
+```
+
+Or paste the numbers into **CyberChef** → "From Charcode" recipe. No code needed.
+
+**The XOR key** — look for `_XD(something, 170)`. The `170` is the key (0xAA in decimal). Decode the byte arrays near it:
+
+```bash
+python -c "k=170; print(''.join(chr(b^k) for b in [226,195,206,206,207,196,231,217,205]))"
+```
+
+**The exec line** — search the file for `exec(`. Decode the chr array inside before doing anything else:
+
+```bash
+python -c "print(''.join(chr(x) for x in [112,114,105,110,116,40,39,32,32,71,79,33,39,41]))"
+# Output: print('  GO!')
+```
+
+---
+
+### If you used bytecode disassembly (fallback)
+
+You do not have source code — you have raw instructions. The useful lines are the `LOAD_CONST` entries that contain tuples of numbers. Those are your chr arrays.
 
 ```
   11   LOAD_CONST  (70, 76, 65, 71, 123, 115, 116, 114, 49, 110, 103, 115, 95, 52, 114, 51, 95, 51, 97, 115, 121, 125)
@@ -191,15 +224,7 @@ Here is what the bytecode disassembly reveals from `game_sim.pyc`, shown as the 
   13   LOAD_CONST  (104, 116, 116, 112, 58, 47, 47, 103, 97, 109, ...)
 ```
 
-You do not need to decode them all by hand. Use a one-liner for each one:
-
-```bash
-python -c "print(''.join(chr(x) for x in [70,76,65,71,123,115,116,114,49,110,103,115,95,52,114,51,95,51,97,115,121,125]))"
-```
-
-Output: `FLAG{str1ngs_4r3_3asy}`
-
-Or use **CyberChef** at `https://gchq.github.io/CyberChef/` — use the "From Charcode" recipe, paste the numbers, get the string. No code at all.
+Copy each tuple and decode it the same way — one-liner or CyberChef. The process is the same, just harder to navigate since there is no structure visible.
 
 ---
 
