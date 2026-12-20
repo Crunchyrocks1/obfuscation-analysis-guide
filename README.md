@@ -17,6 +17,7 @@ Written for beginners. No experience needed to start.
 | [Level 2](level-2.md) | Medium | Level 1 | Number encoding, string encoding |
 | [Level 3](level-3.md) | Hard | Level 2 | Dead code, lambdas, dynamic execution |
 | [Level 4](level-4.md) | Advanced | Level 3 | Structural obfuscation, reading full obfuscated files |
+| [Level 5](level-5.md) | Expert | Level 4 | Reversing Python EXEs — PyInstaller extraction, bytecode decompilation, Ghidra intro |
 
 ---
 
@@ -29,6 +30,8 @@ If you already know what `chr(72)` does and you understand XOR, try **Level 2**.
 If you have reversed basic encoded strings and want to tackle code structure, try **Level 3**.
 
 If you are comfortable with all of that and want to tackle professional-grade obfuscation, go to **Level 4**.
+
+If you have done Level 4 and want to work with actual compiled EXE files, go to **Level 5**.
 
 ---
 

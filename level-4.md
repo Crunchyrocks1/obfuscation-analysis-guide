@@ -550,7 +550,7 @@ One layer at a time. Do not try to read everything at once.
 
 The next planned section covers compiled code and binary reversing using real tools. That is a different world from Python scripts — but the same core idea applies: find the decode step and undo it one layer at a time.
 
-[Section 4 — Advanced Topics (Planned)](level-4-advanced.md) — coming soon
+[Level 5 — Reversing Python Executables](level-5.md) — PyInstaller, pyinstxtractor, Ghidra intro
 
 ---
 
