@@ -145,13 +145,11 @@ Original Bytecode  |  Patch Python  |  Empty Editor
 
 After it decompiles, copy the output and save it as a `.py` file.
 
-> **Known Pylingual quirk:** Sometimes a variable name near the top will be replaced with a number, like `65 = [...]` instead of `_SP = [...]`. This happens when Pylingual cannot recover the original variable name from the bytecode — it substitutes the bytecode line number instead.
+> **Known Pylingual quirks:**
 >
-> Fix it with find-and-replace in VSCode:
-> - Find: `65 =`
-> - Replace: `_SP =`
+> **1 — Lost variable name:** The string pool may appear as `65 = [...]` instead of `_SP = [...]`. Pylingual substituted the bytecode line number for the lost variable name. Use find-and-replace: `65 =` → `_SP =`.
 >
-> Once that line is valid Python, the errors below it will clear automatically.
+> **2 — Truncated list:** Pylingual sometimes cuts off large lists mid-way, leaving an unclosed `[`. If the `_SP` list in VSCode ends abruptly with no closing `]`, the decompile failed for that block. Replace the entire broken `65 = [...]` block and the `_sp =` line below it with the pool copied directly from the original `.py` source file — the values there are correct and complete.
 
 ---
 
