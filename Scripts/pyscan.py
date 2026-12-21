@@ -635,45 +635,397 @@ def build_report(pyc_path):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+#  Structured analysis (separates detection from formatting)
+# ══════════════════════════════════════════════════════════════════════════════
+
+def analyze(pyc_path):
+    """Run all detectors and return a results dict."""
+    code = load_pyc(pyc_path)
+
+    imports     = find_imports(code)
+    store_names = find_store_names(code)
+    constants   = [e for e in store_names if e['kind'] == 'constant']
+    fn_entries  = [e for e in store_names if e['kind'] in ('function', 'lambda')]
+    exec_calls  = find_exec_calls(code)
+    functions   = find_functions_and_lambdas(code)
+    classes     = find_classes(code)
+    class_attrs = find_class_attributes(code)
+    dead        = find_dead_code(code, store_names)
+    xor_arrays, xor_keys = find_xor_data(code)
+    num_genexprs = count_genexprs(code)
+
+    seen, all_strings = set(), []
+    for _, c in all_code_objects(code):
+        for s in find_chr_strings(c):
+            if s['decoded'] not in seen:
+                seen.add(s['decoded'])
+                all_strings.append(s)
+
+    xor_decoded = {}
+    for arr in xor_arrays:
+        for key in xor_keys:
+            try:
+                dec = ''.join(chr(b ^ key) for b in arr['data'])
+                if dec.isprintable() and len(dec) > 1:
+                    xor_decoded[arr['name']] = (key, dec)
+                    break
+            except Exception:
+                pass
+
+    alerts = []
+    for s in all_strings:
+        for tag in classify(s['decoded']):
+            alerts.append((tag, s['decoded']))
+    for name, (key, dec) in xor_decoded.items():
+        for tag in classify(dec):
+            alerts.append((f'XOR_{tag}', dec))
+    for ec in exec_calls:
+        alerts.append(('EXEC_PAYLOAD', ec['payload']))
+
+    return {
+        'path':        pyc_path,
+        'imports':     imports,
+        'store_names': store_names,
+        'constants':   constants,
+        'fn_entries':  fn_entries,
+        'exec_calls':  exec_calls,
+        'functions':   functions,
+        'classes':     classes,
+        'class_attrs': class_attrs,
+        'dead':        dead,
+        'xor_arrays':  xor_arrays,
+        'xor_keys':    xor_keys,
+        'xor_decoded': xor_decoded,
+        'strings':     all_strings,
+        'alerts':      alerts,
+        'num_genexprs': num_genexprs,
+    }
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  Section formatters
+# ══════════════════════════════════════════════════════════════════════════════
+
+def fmt_strings(r):
+    out = [SEP, f'  DECODED STRINGS  ({len(r["strings"])} found)', SEP2]
+    for s in r['strings']:
+        tags = classify(s['decoded'])
+        tag_str = '  <-  ' + '  '.join(f'[{t}]' for t in tags) if tags else ''
+        out.append(f'  "{s["decoded"]}"{tag_str}')
+    if r['xor_arrays']:
+        out += ['', '  XOR-encoded strings:']
+        for arr in r['xor_arrays']:
+            if arr['name'] in r['xor_decoded']:
+                key, dec = r['xor_decoded'][arr['name']]
+                out.append(f'  "{dec}"  (XOR key 0x{key:02X}, stored as {arr["name"]})')
+            else:
+                out.append(f'  {arr["name"]}  ({len(arr["data"])} bytes, could not auto-decode)')
+    return '\n'.join(out)
+
+
+def fmt_alerts(r):
+    out = [SEP, f'  ALERTS  ({len(r["alerts"])} found)', SEP2]
+    seen = set()
+    for tag, val in r['alerts']:
+        k = (tag, val)
+        if k not in seen:
+            seen.add(k)
+            out.append(f'  [{tag}]  {val}')
+    if not r['alerts']:
+        out.append('  Nothing flagged.')
+    return '\n'.join(out)
+
+
+def fmt_functions(r):
+    real = [f for f in r['functions'] if not f['is_lambda']]
+    lams = [f for f in r['functions'] if f['is_lambda']]
+    dead = set(r['dead'])
+    out  = [SEP, f'  FUNCTIONS  ({len(real)} defs, {len(lams)} lambdas)', SEP2]
+    for f in real:
+        args = ', '.join(f['args'])
+        flag = '  [DEAD?]' if f['name'] in dead else ''
+        out.append(f'  def {f["name"]}({args}){flag}')
+    if lams:
+        out.append('')
+        for idx, lm in enumerate(lams):
+            stored = r['fn_entries'][idx]['name'] if idx < len(r['fn_entries']) else '(unnamed)'
+            args   = ', '.join(lm['args'])
+            flag   = '  [DEAD?]' if stored in dead else ''
+            out.append(f'  lambda  {stored}({args}){flag}')
+    return '\n'.join(out)
+
+
+def fmt_classes(r):
+    out = [SEP, f'  CLASSES  ({len(r["classes"])} found)', SEP2]
+    for cls in r['classes']:
+        out.append(f'  class {cls}')
+        for qn, attrs in r['class_attrs'].items():
+            if cls in qn:
+                for attr, desc in attrs:
+                    out.append(f'    .{attr:<8}  {desc}')
+    return '\n'.join(out)
+
+
+def fmt_dead(r):
+    out = [SEP, f'  DEAD CODE SUSPECTS  ({len(r["dead"])} found)', SEP2]
+    for name in r['dead']:
+        kind = next((e['kind'] for e in r['store_names'] if e['name'] == name), '?')
+        out.append(f'  {name:<30}  ({kind}) -- defined, no call site found')
+    if not r['dead']:
+        out.append('  None found.')
+    return '\n'.join(out)
+
+
+def fmt_summary(r):
+    alert_tags = list(dict.fromkeys(t for t, _ in r['alerts']))
+    out = [
+        SEP,
+        f'  SUMMARY  --  {Path(r["path"]).name}',
+        SEP2,
+        f'  Strings decoded   : {len(r["strings"])} chr-encoded + {len(r["xor_decoded"])} XOR',
+        f'  Alerts            : {len(r["alerts"])}  {alert_tags}',
+        f'  Functions / lambda: {len([f for f in r["functions"] if not f["is_lambda"]])} / {len([f for f in r["functions"] if f["is_lambda"]])}',
+        f'  Classes           : {len(r["classes"])}',
+        f'  Dead code suspects: {len(r["dead"])}',
+        f'  exec() calls      : {len(r["exec_calls"])}',
+        f'  Imports           : {len(r["imports"])}',
+        SEP,
+    ]
+    return '\n'.join(out)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  Interactive UI
+# ══════════════════════════════════════════════════════════════════════════════
+
+BANNER = r"""
+  ________  ___    ___ ________  ________  ________  ________
+ |\   __  \|\  \  /  /|\   ____\|\   ____\|\   __  \|\   ___  \
+ \ \  \|\  \ \  \/  / | \  \___|\ \  \___|\ \  \|\  \ \  \\ \  \
+  \ \   ____\ \    / / \ \_____  \ \  \    \ \   __  \ \  \\ \  \
+   \ \  \___|/     \/   \|____|\  \ \  \____\ \  \ \  \ \  \\ \  \
+    \ \__\  /  /\   \     ____\_\  \ \_______\ \__\ \__\ \__\\ \__\
+     \|__| /__/ /\ __\   |\_________\|_______|\|__|\|__|\|__| \|__|
+           |__|/ \|__|   \|_________|
+"""
+
+WELCOME = """\
+  Obfuscated Python Bytecode Analyzer
+  For use with the guide at github.com/Crunchyrocks1/obfuscation-analysis-guide
+  Level 9 tool -- automated string extraction, dead code detection, and more.
+
+  WHAT THIS TOOL DOES
+  -------------------
+  Give it a .pyc file and it will automatically find:
+    - Every encoded string (chr arrays, XOR data)
+    - Imports, constants, functions, classes and their attributes
+    - Dead / junk code that is defined but never called
+    - exec() / eval() calls with the payload decoded
+    - URLs, credentials, license keys, CTF flags
+
+  HOW TO GET A .pyc FILE
+  ----------------------
+  1. Run pyinstxtractor-ng on the EXE  (see Level 5 of the guide)
+  2. Open the  <name>_extracted  folder that it creates
+  3. Find the .pyc file with your script name  (e.g. game_sim.pyc)
+  4. Paste the full path below
+
+  EXAMPLE
+  -------
+  C:\\Users\\you\\Desktop\\rvrse\\GameSim.exe_extracted\\game_sim.pyc
+"""
+
+MENU = """\
+
+  What would you like to do?
+
+  [1]  View full report
+  [2]  Strings only
+  [3]  Alerts only
+  [4]  Functions and lambdas
+  [5]  Classes and attributes
+  [6]  Dead code suspects
+  [7]  Save report to file
+  [8]  Analyze a different file
+  [Q]  Quit
+"""
+
+
+def clrscr():
+    os.system('cls' if os.name == 'nt' else 'clear')
+
+
+def pause():
+    input('\n  Press Enter to continue...')
+
+
+def show_paged(text):
+    """Print text, pausing every N lines so it doesn't scroll off screen."""
+    lines = text.splitlines()
+    page  = 45
+    for i, line in enumerate(lines):
+        print(line)
+        if (i + 1) % page == 0 and i + 1 < len(lines):
+            inp = input('  -- more -- (Enter to continue, Q to stop) ').strip().lower()
+            if inp == 'q':
+                break
+
+
+def ask_path():
+    clrscr()
+    print(BANNER)
+    print(WELCOME)
+    print(SEP)
+    while True:
+        raw = input('\n  Enter path to .pyc file (or Q to quit):\n  > ').strip()
+        if raw.lower() == 'q':
+            return None
+        path = raw.strip('"').strip("'")
+        if not path:
+            continue
+        if not os.path.exists(path):
+            print(f'\n  File not found: {path}')
+            print('  Check the path and try again.')
+            continue
+        if not path.lower().endswith('.pyc'):
+            print('\n  Warning: file does not end in .pyc -- trying anyway.')
+        return path
+
+
+def run_interactive(pyc_path):
+    """Analyze the file and show the interactive menu."""
+    clrscr()
+    print(f'\n  Analyzing: {Path(pyc_path).name}')
+    print('  Please wait...\n')
+
+    try:
+        results = analyze(pyc_path)
+    except Exception as e:
+        print(f'\n  Error: {e}')
+        print('  The file may be corrupt, the wrong version, or not a .pyc file.')
+        pause()
+        return
+
+    clrscr()
+    print(fmt_summary(results))
+
+    # Show alerts immediately if any found
+    if results['alerts']:
+        print()
+        print(fmt_alerts(results))
+        print()
+
+    while True:
+        print(MENU)
+        choice = input('  > ').strip().lower()
+
+        if choice == '1':
+            clrscr()
+            show_paged(build_report(results['path']))
+            pause()
+            clrscr()
+            print(fmt_summary(results))
+
+        elif choice == '2':
+            clrscr()
+            show_paged(fmt_strings(results))
+            pause()
+            clrscr()
+            print(fmt_summary(results))
+
+        elif choice == '3':
+            clrscr()
+            print(fmt_alerts(results))
+            pause()
+            clrscr()
+            print(fmt_summary(results))
+
+        elif choice == '4':
+            clrscr()
+            print(fmt_functions(results))
+            pause()
+            clrscr()
+            print(fmt_summary(results))
+
+        elif choice == '5':
+            clrscr()
+            print(fmt_classes(results))
+            pause()
+            clrscr()
+            print(fmt_summary(results))
+
+        elif choice == '6':
+            clrscr()
+            print(fmt_dead(results))
+            pause()
+            clrscr()
+            print(fmt_summary(results))
+
+        elif choice == '7':
+            stem     = Path(pyc_path).stem
+            default  = str(Path(pyc_path).parent / f'{stem}_report.txt')
+            print(f'\n  Save to [{default}]  (Enter to confirm, or type a new path):')
+            custom = input('  > ').strip().strip('"').strip("'")
+            out_path = custom if custom else default
+            try:
+                report = build_report(pyc_path)
+                with open(out_path, 'w', encoding='utf-8') as f:
+                    f.write(report)
+                print(f'\n  Saved -> {out_path}')
+            except Exception as e:
+                print(f'\n  Could not save: {e}')
+            pause()
+            clrscr()
+            print(fmt_summary(results))
+
+        elif choice == '8':
+            return 'new'
+
+        elif choice in ('q', 'quit', 'exit'):
+            return 'quit'
+
+        else:
+            print('  Unrecognised option.')
+
+
+# ══════════════════════════════════════════════════════════════════════════════
 #  Entry point
 # ══════════════════════════════════════════════════════════════════════════════
 
 def main():
     args = sys.argv[1:]
 
-    if not args or args[0] in ('-h', '--help'):
-        print(__doc__)
-        sys.exit(0)
-
-    pyc_path = args[0]
-    if not os.path.exists(pyc_path):
-        print(f'Error: file not found: {pyc_path}')
-        sys.exit(1)
-
-    quiet = '--quiet' in args
-
-    if '--out' in args:
-        idx = args.index('--out')
-        out_path = args[idx + 1]
-    else:
-        stem = Path(pyc_path).stem
-        out_path = str(Path(pyc_path).parent / f'{stem}_report.txt')
-
-    print(f'Analyzing {pyc_path} ...')
-
-    try:
+    # Non-interactive mode: path supplied on command line
+    if args and args[0] not in ('-h', '--help'):
+        pyc_path = args[0]
+        if not os.path.exists(pyc_path):
+            print(f'Error: file not found: {pyc_path}')
+            sys.exit(1)
+        quiet    = '--quiet' in args
+        out_path = (args[args.index('--out') + 1] if '--out' in args
+                    else str(Path(pyc_path).parent / f'{Path(pyc_path).stem}_report.txt'))
+        print(f'Analyzing {pyc_path} ...')
         report = build_report(pyc_path)
-    except Exception as e:
-        print(f'Error during analysis: {e}')
-        raise
+        if not quiet:
+            print(report)
+        with open(out_path, 'w', encoding='utf-8') as f:
+            f.write(report)
+        print(f'\nReport saved -> {out_path}')
+        return
 
-    if not quiet:
-        print(report)
-
-    with open(out_path, 'w', encoding='utf-8') as f:
-        f.write(report)
-
-    print(f'\nReport saved -> {out_path}')
+    # Interactive mode
+    while True:
+        path = ask_path()
+        if path is None:
+            clrscr()
+            print('\n  Goodbye.\n')
+            break
+        result = run_interactive(path)
+        if result == 'quit':
+            clrscr()
+            print('\n  Goodbye.\n')
+            break
+        # 'new' loops back to ask_path
 
 
 if __name__ == '__main__':
